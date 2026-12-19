@@ -164,9 +164,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$TAG" >/dev/null 2>&1 || \
-            gh release create "$TAG" --title "AI-HUB Server $TAG" --notes "桌面端更新入口（内容随发版覆盖）"
-          find artifacts -type f ! -name 'meta.json' -print0 | xargs -0 gh release upload "$TAG" --clobber
-          gh release view "desktop-v${{ inputs.version }}" >/dev/null 2>&1 || \
-            gh release create "desktop-v${{ inputs.version }}" --title "AI-HUB Server ${{ inputs.version }}" --notes "桌面端 ${{ inputs.version }}"
-          find artifacts -type f ! -name 'meta.json' -print0 | xargs -0 gh release upload "desktop-v${{ inputs.version }}" --clobber
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "AI-HUB Server $TAG" --notes "桌面端更新入口（内容随发版覆盖）"
+          find artifacts -type f ! -name 'meta.json' -print0 | xargs -0 gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber
+          gh release view "desktop-v${{ inputs.version }}" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "desktop-v${{ inputs.version }}" -R "$GITHUB_REPOSITORY" --title "AI-HUB Server ${{ inputs.version }}" --notes "桌面端 ${{ inputs.version }}"
+          find artifacts -type f ! -name 'meta.json' -print0 | xargs -0 gh release upload "desktop-v${{ inputs.version }}" -R "$GITHUB_REPOSITORY" --clobber
