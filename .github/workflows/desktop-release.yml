@@ -37,19 +37,37 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  plan:
+    name: 规划矩阵
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - id: plan
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          node -e '
+            const all = [
+              { target: "darwin-aarch64", os: "macos-14", platform: "darwin", arch: "arm64", triple: "", bundle_dir: "source/dsh-desktop/src-tauri/target/release/bundle", bundles: "app" },
+              { target: "darwin-x86_64", os: "macos-15-intel", platform: "darwin", arch: "x64", triple: "", bundle_dir: "source/dsh-desktop/src-tauri/target/release/bundle", bundles: "app" },
+              { target: "windows-x86_64", os: "windows-latest", platform: "win32", arch: "x64", triple: "", bundle_dir: "source/dsh-desktop/src-tauri/target/release/bundle", bundles: "nsis" },
+              { target: "windows-aarch64", os: "windows-11-arm", platform: "win32", arch: "arm64", triple: "", bundle_dir: "source/dsh-desktop/src-tauri/target/release/bundle", bundles: "nsis" },
+              { target: "linux-x86_64", os: "ubuntu-22.04", platform: "linux", arch: "x64", triple: "", bundle_dir: "source/dsh-desktop/src-tauri/target/release/bundle", bundles: "appimage,deb" },
+              { target: "linux-aarch64", os: "ubuntu-22.04-arm", platform: "linux", arch: "arm64", triple: "", bundle_dir: "source/dsh-desktop/src-tauri/target/release/bundle", bundles: "appimage,deb" },
+            ];
+            const only = process.env.ONLY || "";
+            const rows = only ? all.filter((row) => row.target === only) : all;
+            if (!rows.length) { console.error("没有这个 target: " + only); process.exit(1); }
+            process.stdout.write("matrix=" + JSON.stringify({ include: rows }) + "\n");
+          ' >> "$GITHUB_OUTPUT"
+
   build:
     name: ${{ matrix.target }}
-    if: inputs.only == '' || inputs.only == matrix.target
+    needs: plan
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - { target: darwin-aarch64, os: macos-14, platform: darwin, arch: arm64, triple: '', bundle_dir: source/dsh-desktop/src-tauri/target/release/bundle, bundles: app }
-          - { target: darwin-x86_64, os: macos-15-intel, platform: darwin, arch: x64, triple: '', bundle_dir: source/dsh-desktop/src-tauri/target/release/bundle, bundles: app }
-          - { target: windows-x86_64, os: windows-latest, platform: win32, arch: x64, triple: '', bundle_dir: source/dsh-desktop/src-tauri/target/release/bundle, bundles: nsis }
-          - { target: windows-aarch64, os: windows-11-arm, platform: win32, arch: arm64, triple: '', bundle_dir: source/dsh-desktop/src-tauri/target/release/bundle, bundles: nsis }
-          - { target: linux-x86_64, os: ubuntu-22.04, platform: linux, arch: x64, triple: '', bundle_dir: source/dsh-desktop/src-tauri/target/release/bundle, bundles: appimage,deb }
-          - { target: linux-aarch64, os: ubuntu-22.04-arm, platform: linux, arch: arm64, triple: '', bundle_dir: source/dsh-desktop/src-tauri/target/release/bundle, bundles: appimage,deb }
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     env:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
