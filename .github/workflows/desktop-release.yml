@@ -117,12 +117,11 @@ jobs:
         working-directory: source/dsh-desktop
         shell: bash
         env:
-          UPDATE_TAG: ${{ inputs.channel == 'beta' && 'desktop-beta' || 'desktop-latest' }}
           BUILD_TARGET: ${{ matrix.triple }}
         run: |
           if [ -n "$BUILD_TARGET" ]; then rustup target add "$BUILD_TARGET"; fi
-          pnpm tauri build ${BUILD_TARGET:+--target "$BUILD_TARGET"} --bundles ${{ matrix.bundles }} \
-            --config "{\"plugins\":{\"updater\":{\"endpoints\":[\"https://github.com/WNLUO/ai-hub-server-releases/releases/download/${UPDATE_TAG}/latest.json\"]}}}"
+          # 更新端点固定指向本机服务，渠道是应用内设置，安装包不再区分 beta / stable。
+          pnpm tauri build ${BUILD_TARGET:+--target "$BUILD_TARGET"} --bundles ${{ matrix.bundles }}
 
       - name: 收集产物
         run: node source/dsh-desktop/scripts/ci-collect.mjs --target ${{ matrix.target }} --version ${{ inputs.version }} --bundle-dir ${{ matrix.bundle_dir }} --out artifacts/${{ matrix.target }}
