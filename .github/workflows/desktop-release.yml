@@ -24,6 +24,10 @@ on:
         description: 是否发布到本仓 release
         type: boolean
         default: false
+      only:
+        description: 只构建某一个 target（调试用，留空=全部）
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -35,6 +39,7 @@ concurrency:
 jobs:
   build:
     name: ${{ matrix.target }}
+    if: inputs.only == '' || inputs.only == matrix.target
     strategy:
       fail-fast: false
       matrix:
@@ -134,7 +139,7 @@ jobs:
 
   publish:
     name: 发布
-    if: inputs.publish
+    if: inputs.publish && inputs.only == ''
     needs: build
     runs-on: ubuntu-latest
     env:
