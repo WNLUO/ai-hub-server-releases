@@ -132,7 +132,9 @@ jobs:
         run: |
           find source/dsh-desktop/src-tauri/resources -type f -print0 | while IFS= read -r -d '' file; do
             if /usr/bin/file -b "$file" | grep -q 'Mach-O'; then
-              /usr/bin/codesign --force --timestamp --options runtime --sign "$APPLE_SIGNING_IDENTITY" "$file"
+              /usr/bin/codesign --force --timestamp --options runtime \
+                --entitlements source/dsh-desktop/src-tauri/entitlements.plist \
+                --sign "$APPLE_SIGNING_IDENTITY" "$file"
             fi
           done
 
