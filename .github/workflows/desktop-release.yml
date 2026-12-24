@@ -94,6 +94,24 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: 'pnpm'
+          cache-dependency-path: source/dsh-desktop/pnpm-lock.yaml
+
+      - name: 缓存内置运行时与 npm 安装
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.dsh-desktop/build-cache
+            ~/.npm
+          key: desktop-stage-${{ matrix.target }}-${{ hashFiles('source/dsh-desktop/scripts/stage-package.mjs', 'source/dsh-mobile-plugin/package.json') }}
+          restore-keys: |
+            desktop-stage-${{ matrix.target }}-
+
+      - name: 缓存 Rust 构建产物
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: source/dsh-desktop/src-tauri
+          key: ${{ matrix.target }}
 
       - name: 安装 Linux 构建依赖
         if: runner.os == 'Linux'
@@ -130,13 +148,14 @@ jobs:
       - name: 预签内置的原生二进制
         if: runner.os == 'macOS' && env.HAS_APPLE_CERT == 'true'
         run: |
-          find source/dsh-desktop/src-tauri/resources -type f -print0 | while IFS= read -r -d '' file; do
-            if /usr/bin/file -b "$file" | grep -q 'Mach-O'; then
-              /usr/bin/codesign --force --timestamp --options runtime \
-                --entitlements source/dsh-desktop/src-tauri/entitlements.plist \
-                --sign "$APPLE_SIGNING_IDENTITY" "$file"
-            fi
-          done
+          find source/dsh-desktop/src-tauri/resources -type f -print0 \
+            | xargs -0 -P 4 -I % sh -c '
+                if /usr/bin/file -b "$1" | grep -q "Mach-O"; then
+                  /usr/bin/codesign --force --timestamp --options runtime \
+                    --entitlements source/dsh-desktop/src-tauri/entitlements.plist \
+                    --sign "$APPLE_SIGNING_IDENTITY" "$1"
+                fi
+              ' _ %
 
       - name: 构建安装包与更新包
         working-directory: source/dsh-desktop
@@ -191,6 +210,12 @@ jobs:
           gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "AI-HUB Server $TAG" --notes "桌面端更新入口（内容随发版覆盖）"
           find artifacts -type f ! -name 'meta.json' -print0 | xargs -0 gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber
+          # 固定 tag 只留当前一版：历史安装包已在版本 tag 留档，留在此处只会让每次发版堆出几 GB。
+          find artifacts -type f ! -name 'meta.json' -printf '%f\n' | sort -u > "$RUNNER_TEMP/keep.txt"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.assets[] | [.id, .name] | @tsv' \
+            | while IFS=$'\t' read -r id name; do
+                grep -Fxq "$name" "$RUNNER_TEMP/keep.txt" || gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id" >/dev/null
+              done
           gh release view "desktop-v${{ inputs.version }}" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create "desktop-v${{ inputs.version }}" -R "$GITHUB_REPOSITORY" --title "AI-HUB Server ${{ inputs.version }}" --notes "桌面端 ${{ inputs.version }}"
           find artifacts -type f ! -name 'meta.json' -print0 | xargs -0 gh release upload "desktop-v${{ inputs.version }}" -R "$GITHUB_REPOSITORY" --clobber
