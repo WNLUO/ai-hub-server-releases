@@ -1,8 +1,7 @@
-# 桌面端发版：在公开仓跑（标准跑者免费且不限时长），源码从私有仓用 SOURCE_TOKEN 检出。
+# 桌面端发版：在发布仓跑（标准跑者免费且不限时长），源码从公开源码仓 ai-hub-server 检出。
 # 手动触发：Actions → Desktop release → Run workflow。
 #
 # 需要的 Secrets：
-#   SOURCE_TOKEN                读私有源码仓的 token（repo 读权限）
 #   TAURI_SIGNING_PRIVATE_KEY   更新包签名私钥
 #   APPLE_CERTIFICATE / APPLE_CERTIFICATE_PASSWORD / APPLE_SIGNING_IDENTITY
 #   APPLE_ID / APPLE_APP_PASSWORD / APPLE_TEAM_ID
@@ -49,12 +48,12 @@ jobs:
         run: |
           node -e '
             const all = [
-              { target: "darwin-aarch64", os: "macos-26", platform: "darwin", arch: "arm64", triple: "", bundle_dir: "source/dsh-desktop/src-tauri/target/release/bundle", bundles: "app" },
-              { target: "darwin-x86_64", os: "macos-15-intel", platform: "darwin", arch: "x64", triple: "", bundle_dir: "source/dsh-desktop/src-tauri/target/release/bundle", bundles: "app" },
-              { target: "windows-x86_64", os: "windows-latest", platform: "win32", arch: "x64", triple: "", bundle_dir: "source/dsh-desktop/src-tauri/target/release/bundle", bundles: "nsis" },
-              { target: "windows-aarch64", os: "windows-11-arm", platform: "win32", arch: "arm64", triple: "", bundle_dir: "source/dsh-desktop/src-tauri/target/release/bundle", bundles: "nsis" },
-              { target: "linux-x86_64", os: "ubuntu-22.04", platform: "linux", arch: "x64", triple: "", bundle_dir: "source/dsh-desktop/src-tauri/target/release/bundle", bundles: "appimage,deb" },
-              { target: "linux-aarch64", os: "ubuntu-22.04-arm", platform: "linux", arch: "arm64", triple: "", bundle_dir: "source/dsh-desktop/src-tauri/target/release/bundle", bundles: "appimage,deb" },
+              { target: "darwin-aarch64", os: "macos-26", platform: "darwin", arch: "arm64", triple: "", bundle_dir: "source/src-tauri/target/release/bundle", bundles: "app" },
+              { target: "darwin-x86_64", os: "macos-15-intel", platform: "darwin", arch: "x64", triple: "", bundle_dir: "source/src-tauri/target/release/bundle", bundles: "app" },
+              { target: "windows-x86_64", os: "windows-latest", platform: "win32", arch: "x64", triple: "", bundle_dir: "source/src-tauri/target/release/bundle", bundles: "nsis" },
+              { target: "windows-aarch64", os: "windows-11-arm", platform: "win32", arch: "arm64", triple: "", bundle_dir: "source/src-tauri/target/release/bundle", bundles: "nsis" },
+              { target: "linux-x86_64", os: "ubuntu-22.04", platform: "linux", arch: "x64", triple: "", bundle_dir: "source/src-tauri/target/release/bundle", bundles: "appimage,deb" },
+              { target: "linux-aarch64", os: "ubuntu-22.04-arm", platform: "linux", arch: "arm64", triple: "", bundle_dir: "source/src-tauri/target/release/bundle", bundles: "appimage,deb" },
             ];
             const only = process.env.ONLY || "";
             const rows = only ? all.filter((row) => row.target === only) : all;
@@ -82,9 +81,8 @@ jobs:
       - name: 检出源码
         uses: actions/checkout@v4
         with:
-          repository: WNLUO/deepseek-harness-desktop
+          repository: WNLUO/ai-hub-server
           ref: main
-          token: ${{ secrets.SOURCE_TOKEN }}
           path: source
 
       - uses: pnpm/action-setup@v4
@@ -95,7 +93,7 @@ jobs:
         with:
           node-version: '22'
           cache: 'pnpm'
-          cache-dependency-path: source/dsh-desktop/pnpm-lock.yaml
+          cache-dependency-path: source/pnpm-lock.yaml
 
       - name: 缓存内置运行时与 npm 安装
         uses: actions/cache@v4
@@ -103,14 +101,14 @@ jobs:
           path: |
             ~/.dsh-desktop/build-cache
             ~/.npm
-          key: desktop-stage-${{ matrix.target }}-${{ hashFiles('source/dsh-desktop/scripts/stage-package.mjs', 'source/dsh-mobile-plugin/package.json') }}
+          key: desktop-stage-${{ matrix.target }}-${{ hashFiles('source/scripts/stage-package.mjs', 'source/package.json') }}
           restore-keys: |
             desktop-stage-${{ matrix.target }}-
 
       - name: 缓存 Rust 构建产物
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: source/dsh-desktop/src-tauri
+          workspaces: source/src-tauri
           key: ${{ matrix.target }}
 
       - name: 安装 Linux 构建依赖
@@ -121,10 +119,10 @@ jobs:
 
       - name: 核对版本号
         run: |
-          node -e "const c=require('./source/dsh-desktop/src-tauri/tauri.conf.json'); if(c.version!=='${{ inputs.version }}'){console.error('版本是 '+c.version+'，与输入不一致'); process.exit(1)}"
+          node -e "const c=require('./source/src-tauri/tauri.conf.json'); if(c.version!=='${{ inputs.version }}'){console.error('版本是 '+c.version+'，与输入不一致'); process.exit(1)}"
 
       - name: 安装桌面端依赖
-        working-directory: source/dsh-desktop
+        working-directory: source
         run: pnpm install --frozen-lockfile
 
       - name: 导入 macOS 签名证书
@@ -143,22 +141,22 @@ jobs:
           security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
 
       - name: 打包内置运行时
-        run: node source/dsh-desktop/scripts/stage-package.mjs --platform ${{ matrix.platform }} --arch ${{ matrix.arch }}
+        run: node source/scripts/stage-package.mjs --platform ${{ matrix.platform }} --arch ${{ matrix.arch }}
 
       - name: 预签内置的原生二进制
         if: runner.os == 'macOS' && env.HAS_APPLE_CERT == 'true'
         run: |
-          find source/dsh-desktop/src-tauri/resources -type f -print0 \
+          find source/src-tauri/resources -type f -print0 \
             | xargs -0 -P 4 -I % sh -c '
                 if /usr/bin/file -b "$1" | grep -q "Mach-O"; then
                   /usr/bin/codesign --force --timestamp --options runtime \
-                    --entitlements source/dsh-desktop/src-tauri/entitlements.plist \
+                    --entitlements source/src-tauri/entitlements.plist \
                     --sign "$APPLE_SIGNING_IDENTITY" "$1"
                 fi
               ' _ %
 
       - name: 构建安装包与更新包
-        working-directory: source/dsh-desktop
+        working-directory: source
         shell: bash
         env:
           BUILD_TARGET: ${{ matrix.triple }}
@@ -168,7 +166,7 @@ jobs:
           pnpm tauri build ${BUILD_TARGET:+--target "$BUILD_TARGET"} --bundles ${{ matrix.bundles }}
 
       - name: 收集产物
-        run: node source/dsh-desktop/scripts/ci-collect.mjs --target ${{ matrix.target }} --version ${{ inputs.version }} --bundle-dir ${{ matrix.bundle_dir }} --out artifacts/${{ matrix.target }}
+        run: node source/scripts/ci-collect.mjs --target ${{ matrix.target }} --version ${{ inputs.version }} --bundle-dir ${{ matrix.bundle_dir }} --out artifacts/${{ matrix.target }}
 
       - uses: actions/upload-artifact@v4
         with:
@@ -187,9 +185,8 @@ jobs:
       - name: 检出源码（用清单脚本）
         uses: actions/checkout@v4
         with:
-          repository: WNLUO/deepseek-harness-desktop
+          repository: WNLUO/ai-hub-server
           ref: main
-          token: ${{ secrets.SOURCE_TOKEN }}
           path: source
 
       - uses: actions/download-artifact@v4
@@ -198,7 +195,7 @@ jobs:
 
       - name: 合成更新清单
         run: |
-          node source/dsh-desktop/scripts/build-manifest.mjs \
+          node source/scripts/build-manifest.mjs \
             --dir artifacts --version "${{ inputs.version }}" \
             --base-url "https://github.com/${{ github.repository }}/releases/download/$TAG" \
             --out artifacts/latest.json
